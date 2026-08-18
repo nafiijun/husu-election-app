@@ -1,0 +1,15 @@
+# This file configures the analyzer for the HUSU Election App
+# https://dart.dev/guides/language/analysis-options
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+
+linter:
+  rules:
+    - avoid_print
+    - prefer_const_constructors
+    - prefer_const_literals_to_create_immutables
+    - use_key_in_widget_constructors

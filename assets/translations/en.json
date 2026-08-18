@@ -1,0 +1,9 @@
+{
+  "welcome": "Welcome",
+  "active_elections": "Active Elections",
+  "past_elections": "Past Elections",
+  "vote": "Vote",
+  "voted": "Voted",
+  "login": "Login",
+  "logout": "Logout"
+}

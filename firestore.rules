@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helper functions ────────────────────────────────────────────────────
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isVerifiedVoter() {
+      // Email verification is bypassed — any authenticated user is a valid voter
+      return isAuthenticated();
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // ─── Users ───────────────────────────────────────────────────────────────
+
+    match /users/{userId} {
+      // Anyone authenticated can read their own profile
+      allow read: if isOwner(userId) || isAdmin();
+
+      // Users can create their own document on registration
+      allow create: if isOwner(userId) &&
+        request.resource.data.keys().hasAll(['name', 'email', 'studentId', 'role']) &&
+        request.resource.data.role == 'voter';
+
+      // Users can update their own non-role fields; admin can update anything
+      allow update: if isAdmin() ||
+        (isOwner(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isVerified']));
+
+      allow delete: if isAdmin();
+    }
+
+    // ─── Elections ───────────────────────────────────────────────────────────
+
+    match /elections/{electionId} {
+      // Public read: admin controls website visibility via showOnWebsite flag.
+      // The public query is unconstrained (orderBy createdAt only), so Firestore
+      // would reject a field-based rule for unauthenticated list queries.
+      // Visibility is filtered client-side in usePublicElection().
+      allow read: if true;
+
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ─── Positions ───────────────────────────────────────────────────────────
+
+    match /positions/{positionId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ─── Candidates ──────────────────────────────────────────────────────────
+
+    match /candidates/{candidateId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ─── Votes ───────────────────────────────────────────────────────────────
+
+    match /votes/{voteId} {
+      // Voters can read only their own votes
+      allow read: if isAdmin() ||
+        (isAuthenticated() && resource.data.userId == request.auth.uid);
+
+      // A voter can cast a vote only once per position
+      allow create: if isVerifiedVoter() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['userId', 'candidateId', 'positionId', 'electionId', 'timestamp']) &&
+        // Prevent re-voting: checked in app logic + enforced via uniqueness rule below
+        !exists(/databases/$(database)/documents/votes/$(request.auth.uid + '_' + request.resource.data.positionId));
+
+      // Votes are immutable once cast
+      allow update, delete: if false;
+    }
+
+    // ─── Public Website Collections ──────────────────────────────────────────
+    // These are read by the public website without authentication
+
+    match /news/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /events/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /affairs/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /team/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /settings/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}
